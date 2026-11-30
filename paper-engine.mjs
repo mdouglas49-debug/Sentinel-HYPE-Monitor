@@ -1,5 +1,6 @@
 export const MINUTE = 60000;
 export const defaults = { quantity: 1, fee_bps: 5, slippage_bps: 2 };
+export const orderAssumptions = order => ({...defaults, quantity: order.symbol === 'BTC/USD' ? 0.001 : defaults.quantity});
 export function validateAssumptions(a) { if (!a || !Number.isFinite(a.quantity) || a.quantity <= 0 || a.quantity > 1000000 || !Number.isFinite(a.fee_bps) || a.fee_bps < 0 || a.fee_bps > 100 || !Number.isFinite(a.slippage_bps) || a.slippage_bps < 0 || a.slippage_bps > 100)
     throw Error('Use a positive quantity, fee from 0–100 bps, and slippage from 0–100 bps.'); return { quantity: a.quantity, fee_bps: a.fee_bps, slippage_bps: a.slippage_bps }; }
 export function parseBars(raw, end) { if (!Array.isArray(raw))

@@ -1,14 +1,15 @@
 // Paper simulation only. No trading keys or order endpoints.
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {advanceTrade,startTrade,parseBars,defaults,MINUTE,summarize} from './paper-engine.mjs';
+import {advanceTrade,startTrade,parseBars,defaults,MINUTE,summarize,orderAssumptions} from './paper-engine.mjs';
 import {validateOrder} from './paper-order.mjs';
 import {validateBackgroundJournal as validateJournal} from './paper-journal-validation.mjs';
 import {updatePortfolio,validateRiskControl} from './paper-risk.mjs';
+import {marketSymbol, fetchMarketCandles} from './crypto-market.mjs';
 export {validateJournal};
 export function updateJournal(previous,incoming,bars,end,command){
  const orders=previous?validateJournal(previous).orders.map(o=>({...o})):[];
- if(incoming){const o=validateOrder(incoming);if(!orders.some(x=>x.signal_id===o.signal_id))orders.push({...o,tracking:startTrade(o,defaults)});}
+ if(incoming){const o=validateOrder(incoming);if(!orders.some(x=>x.signal_id===o.signal_id))orders.push({...o,tracking:startTrade(o,orderAssumptions(o))});}
  for(const o of orders)o.tracking=advanceTrade(o,o.tracking,bars,end);
  orders.sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp));
  const retained=orders;
@@ -17,16 +18,15 @@ export function updateJournal(previous,incoming,bars,end,command){
 export async function run(){
  const previous=existsSync('previous-journal/paper-journal.json')?validateJournal(JSON.parse(readFileSync('previous-journal/paper-journal.json','utf8'))):null;
  const incoming=existsSync('simulated-order.json')?validateOrder(JSON.parse(readFileSync('simulated-order.json','utf8'))):null;
+ if ([...(previous?.orders || []), ...(previous?.portfolio?.orders || []), ...(incoming ? [incoming] : [])].some(o => o.symbol !== marketSymbol)) throw Error('Journal market mismatch; refusing to mix market prices.');
  const command=process.env.PAPER_CONTROL?validateRiskControl(JSON.parse(process.env.PAPER_CONTROL)):undefined;
  const end=Math.floor(Date.now()/MINUTE)*MINUTE;
  const nexts=(previous?.orders||[]).filter(o=>!['CLOSED','SKIPPED'].includes(o.tracking.state)).map(o=>o.tracking.next_candle);
  for(const o of previous?.portfolio?.orders||[])if(!['CLOSED','SKIPPED'].includes(o.tracking.state))nexts.push(o.tracking.next_candle);
- if(incoming)nexts.push(startTrade(incoming,defaults).next_candle);
+ if(incoming)nexts.push(startTrade(incoming,orderAssumptions(incoming)).next_candle);
  let bars=[],marketError=null;
  if(nexts.some(t=>t+MINUTE<=end)){
-  try{const response=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:'HYPE',interval:'1m',startTime:Math.max(Math.min(...nexts),end-4999*MINUTE),endTime:end}}),signal:AbortSignal.timeout(20000)});
-  if(!response.ok)throw Error('Paper journal could not fetch market history. Previous checkpoint remains available.');
-  bars=parseBars(await response.json(),end);}catch{marketError='One-minute history unavailable; unresolved paper positions remain unverified.';}
+  try{bars=parseBars(await fetchMarketCandles(Math.max(Math.min(...nexts),end-4999*MINUTE),end,MINUTE),end);}catch{marketError='One-minute history unavailable; unresolved paper positions remain unverified.';}
  }
  const journal=updateJournal(previous,incoming,bars,end,command);journal.market_error=marketError;writeFileSync('paper-journal.json',JSON.stringify(journal));console.log(JSON.stringify({paper_only:true,asof:journal.updated_at,entries:journal.orders.length,...journal.summary}));
 }

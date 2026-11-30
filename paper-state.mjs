@@ -3,7 +3,8 @@ import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {validateJournal} from './paper-journal.mjs';
-const ref = 'refs/heads/paper-state';
+import { marketSymbol } from './crypto-market.mjs';
+const ref = marketSymbol === 'BTC/USD' ? 'refs/heads/btc-paper-state' : 'refs/heads/paper-state';
 function git(args, input, maxBuffer=1024*1024) {
   return execFileSync('git', args, {input, maxBuffer, encoding:'utf8', stdio:['pipe','pipe','pipe']}).trim();
 }
@@ -37,7 +38,7 @@ export function saveState() {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === 'restore') {
-    if (!restoreState()) await import('./restore-paper-journal.mjs');
+    if (!restoreState() && marketSymbol === 'HYPE') await import('./restore-paper-journal.mjs');
   } else if (process.argv[2] === 'save') saveState();
   else throw Error('Use restore or save.');
 }

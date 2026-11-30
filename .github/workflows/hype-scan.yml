@@ -14,6 +14,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scan.mjs'
+      - 'crypto-market.mjs'
+      - 'simulate.mjs'
       - 'paper-*.mjs'
       - 'restore-paper-journal.mjs'
       - 'telegram-cloud.mjs'
@@ -33,7 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
-      PAPER_APPROVALS_ENABLED: ${{ vars.PAPER_APPROVALS_ENABLED || 'false' }}
+      SENTINEL_MARKET: BTC/USD
+      PAPER_APPROVALS_ENABLED: 'false'
 
     steps:
       - name: Check out repository
@@ -50,13 +54,14 @@ jobs:
           node --input-type=module -e "import {approvalsEnabled} from './paper-approvals.mjs'; approvalsEnabled(process.env.PAPER_APPROVALS_ENABLED)"
           node test-paper-state.mjs
           node test-paper-dashboard.mjs
+          node test-btc-market.mjs
           node test-paper-journal.mjs
           node test-paper-risk.mjs
           node test-telegram-cloud.mjs
           node test-telegram-approval.mjs
           node test-paper-approvals.mjs
 
-      - name: Scan latest completed HYPE candle
+      - name: Scan latest completed BTC/USD candle
         id: scan
         if: ${{ github.event.inputs.paper_control == '' }}
         env:
@@ -64,7 +69,16 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node scan.mjs
 
-      - name: Simulate qualifying HYPE signal
+      - name: Save completed scan evidence
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-scan-${{ github.run_id }}
+          path: scan-result.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Simulate qualifying BTC/USD signal
         if: steps.scan.outputs.candle_key != '' && env.PAPER_APPROVALS_ENABLED != 'true'
         run: node simulate.mjs
 

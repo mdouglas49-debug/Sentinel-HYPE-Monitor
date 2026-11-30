@@ -2,6 +2,9 @@ name: Sentinel Telegram paper approval tests
 on:
   pull_request:
     paths:
+      - 'crypto-market.mjs'
+      - 'scan.mjs'
+      - 'simulate.mjs'
       - 'paper-*.mjs'
       - 'telegram-cloud.mjs'
       - 'test-*.mjs'
@@ -35,5 +38,6 @@ jobs:
           node test-telegram-approval.mjs
           node test-paper-approvals.mjs
           node test-paper-approval-pipeline.mjs
+          node test-btc-market.mjs
           node test-paper-journal.mjs
           node test-paper-risk.mjs

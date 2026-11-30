@@ -1,4 +1,4 @@
-import { advanceTrade, startTrade, defaults, MINUTE } from './paper-engine.mjs';
+import { advanceTrade, startTrade, defaults, MINUTE, orderAssumptions } from './paper-engine.mjs';
 import { validateOrder } from './paper-order.mjs';
 export const riskDefaults = { max_open: 1, max_entry_risk: 2, daily_loss: 25 };
 export function validateRiskLimits(a) { if (!a || !Number.isInteger(a.max_open) || a.max_open < 1 || a.max_open > 10 || !Number.isFinite(a.max_entry_risk) || a.max_entry_risk < 0.01 || a.max_entry_risk > 1000 || !Number.isFinite(a.daily_loss) || a.daily_loss < 1 || a.daily_loss > 10000)
@@ -34,7 +34,7 @@ export function updatePortfolio(previous, incoming, bars, end, command) {
     if (incoming) {
         const o = validateOrder(incoming);
         if (Date.parse(o.timestamp) >= Date.parse(p.started_at) && !p.orders.some(x => x.signal_id === o.signal_id))
-            p.orders.push({ ...o, tracking: startTrade(o, defaults) });
+            p.orders.push({ ...o, tracking: startTrade(o, orderAssumptions(o)) });
     }
     p.orders.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.signal_id.localeCompare(b.signal_id));
     if (p.halted)
@@ -57,7 +57,8 @@ export function updatePortfolio(previous, incoming, bars, end, command) {
                 continue;
             }
             const exposure = p.orders.filter(x => x !== o && active(x) && (x.admitted || x.tracking.fill !== undefined));
-            const direction = o.side === 'BUY' ? 1 : -1, fill = b.o * (1 + direction * defaults.slippage_bps / 10000), stop = o.stop * (1 - direction * defaults.slippage_bps / 10000), risk = Math.max(0, (fill - stop) * direction) + (fill + stop) * defaults.fee_bps / 10000;
+            const assumptions = o.tracking.assumptions;
+            const direction = o.side === 'BUY' ? 1 : -1, fill = b.o * (1 + direction * assumptions.slippage_bps / 10000), stop = o.stop * (1 - direction * assumptions.slippage_bps / 10000), risk = (Math.max(0, (fill - stop) * direction) + (fill + stop) * assumptions.fee_bps / 10000) * assumptions.quantity;
             const reason = stoppedNow ? 'Paper emergency stop is active.' : p.locked_day === stats.day ? 'Daily paper loss cutoff reached.' : exposure.some(x => x.tracking.state === 'DATA_GAP') ? 'Unverified position history blocks new paper entries.' : exposure.length >= limits.max_open ? 'Maximum open paper positions reached.' : risk > limits.max_entry_risk ? 'Modeled entry-to-stop loss exceeds the paper risk limit.' : p.orders.filter(active).length > 500 ? 'Paper journal capacity reached.' : null;
             if (reason)
                 skip(o, reason);
