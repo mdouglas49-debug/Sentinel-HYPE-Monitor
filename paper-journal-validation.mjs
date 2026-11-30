@@ -1,14 +1,14 @@
 import { validateOrder } from './paper-order.mjs';
 import { validateRiskLimits, validateRiskControl } from './paper-risk.mjs';
-import { defaults, MINUTE } from './paper-engine.mjs';
+import { defaults, MINUTE, orderAssumptions } from './paper-engine.mjs';
 export function sameAssumptions(a, b) { return a && b && a.quantity === b.quantity && a.fee_bps === b.fee_bps && a.slippage_bps === b.slippage_bps; }
 export function validateBackgroundJournal(input) {
     if (input?.schema !== 1 || input.mode !== 'SIMULATION_ONLY' || !Array.isArray(input.orders) || !Number.isFinite(Date.parse(input.updated_at)) || Date.parse(input.updated_at) > Date.now() + MINUTE)
         throw Error('Invalid background paper journal.');
     const ids = new Set();
     const orders = input.orders.map((item) => {
-        const o = validateOrder(item), t = item.tracking;
-        if (ids.has(o.signal_id) || !t || t.signal_id !== o.signal_id || t.side !== o.side || !['WAITING_ENTRY', 'OPEN', 'CLOSED', 'DATA_GAP', 'SKIPPED'].includes(t.state) || !Number.isSafeInteger(t.next_candle) || t.next_candle < 0 || t.next_candle % MINUTE || !sameAssumptions(t.assumptions, defaults))
+        const o = validateOrder(item), t = item.tracking, assumptions = orderAssumptions(o);
+        if (ids.has(o.signal_id) || !t || t.signal_id !== o.signal_id || t.side !== o.side || !['WAITING_ENTRY', 'OPEN', 'CLOSED', 'DATA_GAP', 'SKIPPED'].includes(t.state) || !Number.isSafeInteger(t.next_candle) || t.next_candle < 0 || t.next_candle % MINUTE || !sameAssumptions(t.assumptions, assumptions))
             throw Error('Invalid tracked paper record.');
         for (const field of ['fill', 'exit', 'mark', 'gross_pnl', 'net_pnl', 'fees', 'unrealized_net'])
             if (t[field] !== undefined && !Number.isFinite(t[field]))
@@ -16,7 +16,7 @@ export function validateBackgroundJournal(input) {
         if (t.state === 'CLOSED') {
             if (!(t.fill > 0 && t.exit > 0) || !['STOP_LOSS', 'TAKE_PROFIT', 'EMERGENCY_STOP'].includes(t.exit_reason) || !Number.isFinite(Date.parse(t.exit_candle_utc)))
                 throw Error('Invalid closed paper result.');
-            const gross = (t.exit - t.fill) * (o.side === 'BUY' ? 1 : -1) * defaults.quantity, fees = (t.fill + t.exit) * defaults.quantity * defaults.fee_bps / 10000;
+            const gross = (t.exit - t.fill) * (o.side === 'BUY' ? 1 : -1) * assumptions.quantity, fees = (t.fill + t.exit) * assumptions.quantity * assumptions.fee_bps / 10000;
             if ([t.gross_pnl - gross, t.fees - fees, t.net_pnl - (gross - fees)].some(v => !Number.isFinite(v) || Math.abs(v) > 1e-7))
                 throw Error('Invalid paper P/L.');
         }

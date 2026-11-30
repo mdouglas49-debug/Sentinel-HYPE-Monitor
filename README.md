@@ -1,3 +1,11 @@
+## BTC/USD migration — November 30, 2026
+
+The scheduled crypto scan now selects `SENTINEL_MARKET=BTC/USD` and uses public Coinbase Exchange spot candles. Existing EMA/RSI/swing and 1.50 reward/risk rules apply to consecutive completed five-minute candles. The legacy workflow name/path stays in place because the external five-minute timer and Full Market heartbeat reference it. Completed evaluations are saved as `sentinel-scan-*` artifacts, including normal No Signal results.
+
+BTC simulation records use `BTCUSD-5m-*` IDs and a dedicated `btc-paper-state` branch. Existing HYPE history remains on `paper-state`. Each BTC hypothetical entry models 0.001 BTC, 5 bps fees and 2 bps slippage per side. This fixed study size is not challenge-account position sizing. One-minute gaps remain unverified. BTC uses Telegram signal previews and automatic paper simulation. The legacy HYPE approval bridge is inactive for BTC signals.
+
+Pivex $25,000 is the intended challenge account. Its published rules currently prohibit external API-key platform connections while allowing bots under stated limits. A supported Pivex execution integration has not been established. Coinbase quotes are an analysis feed and do not establish Pivex fills or platform contract specifications. Challenge execution is not connected.
+
 # Sentinel HYPE — GitHub Actions read-only alerts
 
 This runs the *same* `tgcloud/lib/screen.js` screening logic as the Telegram Serverless `/scan` bot, but **GitHub Actions runs the scheduled scanner directly** and sends qualifying alerts through Telegram Bot API. It does not invoke Telegram Serverless. The Serverless bot continues to handle `/scan` independently.

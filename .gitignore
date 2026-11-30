@@ -15,3 +15,5 @@ paper-dashboard/
 # Isolated stocks pilot state and Python bytecode
 stocks-state/
 __pycache__/
+
+scan-result.json

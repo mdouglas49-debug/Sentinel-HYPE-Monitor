@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
+import { marketSymbol, marketId } from './crypto-market.mjs';
+
 const signalFile = 'latest-signal.json';
 const outputFile = 'simulated-order.json';
 
@@ -14,7 +16,7 @@ if (signal.status !== 'SIGNAL_PREVIEW_ONLY') {
   throw new Error('Signal not eligible for simulation');
 }
 
-if (signal.symbol !== 'HYPE' || signal.timeframe !== '5m') {
+if (signal.symbol !== marketSymbol || signal.timeframe !== '5m') {
   throw new Error('Unexpected symbol or timeframe');
 }
 
@@ -59,7 +61,7 @@ if (age < 0 || age > maxAge) {
   throw new Error('Signal is stale or from the future');
 }
 
-const signalId = `HYPE-5m-${candleTime}`;
+const signalId = `${marketId}-5m-${candleTime}`;
 
 if (existsSync(outputFile)) {
   const previous = JSON.parse(readFileSync(outputFile, 'utf8'));
@@ -73,7 +75,7 @@ if (existsSync(outputFile)) {
 const result = {
   mode: 'SIMULATION_ONLY',
   signal_id: signalId,
-  symbol: 'HYPE',
+  symbol: marketSymbol,
   timeframe: '5m',
   side: signal.side,
   entry,

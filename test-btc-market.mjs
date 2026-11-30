@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {mkdtempSync, writeFileSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {parseCoinbaseCandles, consecutiveTail} from './crypto-market.mjs';
+import {validateOrder} from './paper-order.mjs';
+import {updateJournal, validateJournal} from './paper-journal.mjs';
+const interval=300000, end=1200000;
+const rows=[[900,99,103,100,102,1],[600,98,102,99,100,2],[1200,100,103,101,102,1]];
+const parsed=parseCoinbaseCandles(rows,0,end,interval);
+assert.deepEqual(parsed.map(x=>x.t),[600000,900000]);
+assert.equal(consecutiveTail(parsed,end,interval).length,2);
+assert.equal(consecutiveTail(parsed,1500000,interval).length,0);
+assert.throws(()=>parseCoinbaseCandles([[900,101,103,100,102,1]],0,end,interval),/Invalid Coinbase/);
+assert.throws(()=>parseCoinbaseCandles([[900,99,103,100,102,-1]],0,end,interval),/Invalid Coinbase/);
+const now=Math.floor(Date.now()/interval)*interval-interval;
+const order={mode:'SIMULATION_ONLY',status:'SIMULATED_ORDER',symbol:'BTC/USD',timeframe:'5m',side:'BUY',entry:100,stop:98,target:104,candle_utc:new Date(now).toISOString(),timestamp:new Date(now+interval).toISOString(),signal_id:`BTCUSD-5m-${now}`};
+assert.equal(validateOrder(order).symbol,'BTC/USD');
+assert.throws(()=>validateOrder({...order,signal_id:`HYPE-5m-${now}`}),/Invalid Sentinel/);
+const journal=updateJournal(null,order,[],now+interval);
+assert.equal(validateJournal(journal).orders[0].symbol,'BTC/USD');
+const temp=mkdtempSync(join(tmpdir(),'sentinel-btc-'));
+try {
+ writeFileSync(join(temp,'latest-signal.json'),JSON.stringify({...order,status:'SIGNAL_PREVIEW_ONLY'}));
+ execFileSync(process.execPath,[new URL('./simulate.mjs',import.meta.url).pathname],{cwd:temp,env:{...process.env,SENTINEL_MARKET:'BTC/USD'}});
+ assert.equal(JSON.parse(readFileSync(join(temp,'simulated-order.json'))).signal_id,order.signal_id);
+ writeFileSync(join(temp,'previous-journal-dummy'), '');
+} finally {rmSync(temp,{recursive:true,force:true});}
+console.log('BTC regression checks passed: Coinbase validation, completed candles, gaps, symbol isolation, journal and normal simulation entry point.');
